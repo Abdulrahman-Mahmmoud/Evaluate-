@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة الإدارة</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Cairo -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- html2pdf.js for generating Arabic PDFs cleanly -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0; /* Slate 200 */
+        }
+        .star-btn {
+            transition: transform 0.15s ease, color 0.15s ease, filter 0.15s ease;
+        }
+        .star-btn:hover {
+            transform: scale(1.22);
+            filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.5));
+        }
+        /* Dark scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        /* PDF Template hidden off-screen (kept crisp white for official printing) */
+        #pdf-export-container {
+            position: fixed;
+            left: -9999px;
+            top: 0;
+            width: 794px; /* A4 width in px at 96dpi */
+            background: white;
+            z-index: -10;
+        }
+    </style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="firebase-config.js"></script>
+<style>
+body{background:radial-gradient(circle at 10% 10%,rgba(0,255,255,.28),transparent 40%),radial-gradient(circle at 90% 30%,rgba(255,0,200,.25),transparent 40%),radial-gradient(circle at 40% 95%,rgba(124,58,237,.35),transparent 45%),#05010f !important;background-attachment:fixed !important}
+#view,#view-rate>div,main>.bg-slate-800\/80{border-color:#22d3ee !important;box-shadow:0 0 8px #22d3ee,0 0 28px rgba(217,70,239,.45) !important}
+</style>
+<style>
+button{border-radius:999px !important;transition:transform .12s,filter .12s,box-shadow .12s}
+button:hover{filter:brightness(1.15)}
+button:active{transform:scale(.94)}
+button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+button[class*="bg-"]{background-image:linear-gradient(135deg,#06b6d4,#8b5cf6,#d946ef) !important;color:#fff !important;border:0 !important;box-shadow:0 4px 14px rgba(139,92,246,.55);padding-inline:18px;min-height:42px}
+button.bg-slate-700,button[class*="bg-slate"]{background-image:none !important;border:1px solid #22d3ee !important;box-shadow:0 0 8px rgba(34,211,238,.45)}
+button[class*="bg-rose"]{background-image:linear-gradient(135deg,#f43f5e,#d946ef) !important}
+</style>
+<style>
+.drag-handle{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
+</style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-teal-500/30 selection:text-teal-200">
+<!-- Navbar (Isolated Admin Mode) -->
+    <header id="admin-header" class="bg-slate-950/95 backdrop-blur-md border-b border-amber-500/30 shadow-xl sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-amber-500/15 border border-amber-500/30 text-amber-400 p-2.5 rounded-xl">
+                    <i class="fa-solid fa-user-shield text-2xl"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-xl font-extrabold text-white">لوحة الإدارة المستقلة</h1>
+                        <span class="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold">ADMIN MODE</span>
+                    </div>
+                    <p class="text-xs text-slate-400">تعديل كامل لبيانات وتقييمات الدكاترة وقراءة التقييمات</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 w-full md:w-auto justify-center md:justify-end">
+                <button onclick="openPasswordSettingsModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-key text-amber-400"></i> تغيير كلمة المرور
+                </button>
+                <button onclick="location.href='index.html'" class="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white shadow transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-arrow-right-from-bracket"></i> العودة لصفحة التقييم
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6 flex-1 w-full">
+<!-- VIEW 2: ISOLATED ADMIN DASHBOARD VIEW -->
+        <section id="view-admin" class="space-y-6">
+            <!-- Admin Quick Stats -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4 shadow-md">
+                    <span class="text-xs text-slate-400 font-semibold">إجمالي الدكاترة</span>
+                    <div class="text-2xl font-extrabold text-white mt-1">0</div>
+                </div>
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4 shadow-md">
+                    <span class="text-xs text-slate-400 font-semibold">تم تقييمهم</span>
+                    <div id="admin-stat-rated" class="text-2xl font-extrabold text-teal-400 mt-1">0</div>
+                </div>
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4 shadow-md">
+                    <span class="text-xs text-slate-400 font-semibold">لم يُقيّموا بعد</span>
+                    <div id="admin-stat-unrated" class="text-2xl font-extrabold text-rose-400 mt-1">0</div>
+                </div>
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4 shadow-md">
+                    <span class="text-xs text-slate-400 font-semibold">المتوسط العام</span>
+                    <div id="admin-stat-avg" class="text-2xl font-extrabold text-amber-400 mt-1">0.0</div>
+                </div>
+            </div>
+
+            <!-- Filter & Search Toolbar -->
+            <div class="bg-slate-800 border border-slate-700 p-5 rounded-2xl shadow-lg flex flex-col md:flex-row justify-between items-center gap-4">
+                <div>
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-table-list text-amber-400"></i>
+                        إدارة بيانات الدكاترة والتقييمات
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1">اضغط على <strong class="text-teal-400">تعديل</strong> لتغيير الاسم أو التخصص أو الصورة، وتشوف الآراء، أو <strong class="text-rose-400">التقييمات</strong> لقراءة الآراء.</p>
+                </div>
+                <div class="flex flex-wrap gap-2 w-full md:w-auto">
+                    <button id="projects" class="bg-slate-700 text-white text-sm font-bold px-4 py-2 rounded-xl">📁 المشاريع</button>
+<button id="share" class="bg-amber-600 text-white text-sm font-bold px-4 py-2 rounded-xl">حفظ المشروع ومشاركة اللينك</button>
+<button id="reset" class="bg-indigo-600 text-white text-sm font-bold px-4 py-2 rounded-xl">إعادة التقييم</button>
+<button id="stop" class="bg-rose-600 text-white text-sm font-bold px-4 py-2 rounded-xl">إيقاف التقييم</button>
+<a id="share-url" class="w-full text-xs text-teal-300 break-all" target="_blank"></a>
+<button id="add" class="bg-teal-600 text-white text-sm font-bold px-4 py-2 rounded-xl">إضافة دكتور</button>
+<select id="admin-filter" onchange="renderAdminTable()" class="bg-slate-900 border border-slate-700 text-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="all">الكل</option>
+                        <option value="rated">المُقيّمين فقط</option>
+                        <option value="unrated">غير المُقيّمين</option>
+                    </select>
+                    <input type="text" id="search-admin" oninput="renderAdminTable()" placeholder="بحث باسم أو تخصص أو رقم..." 
+                        class="flex-1 md:w-60 bg-slate-900 border border-slate-700 text-white placeholder-slate-500 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+            </div>
+
+            <!-- Admin Table -->
+            <div class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-right text-sm">
+                        <thead class="bg-slate-900/90 text-slate-300 font-bold border-b border-slate-700">
+                            <tr>
+                                <th class="py-4 px-4 w-14 text-center">#</th>
+                                <th class="py-4 px-4">اسم الدكتور</th>
+                                <th class="py-4 px-4">التخصص</th>
+                                <th class="py-4 px-4 text-center">التقييم (نجوم)</th>
+                                <th class="py-4 px-4">عدد الآراء</th>
+                                <th class="py-4 px-4 text-center w-72">الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-table-body" class="divide-y divide-slate-700/70">
+                            <!-- Rows generated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            </main>
+<!-- MODAL 1: Admin Password Login -->
+    <div id="login-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-5">
+            <div class="text-center">
+                <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto mb-3 text-xl">
+                    <i class="fa-solid fa-lock"></i>
+                </div>
+                <h3 class="text-lg font-extrabold text-white">الدخول لنسخة الإدارة</h3>
+                <p class="text-xs text-slate-400 mt-1">أدخل كلمة المرور للوصول للوحة التحكم المستقلة</p>
+            </div>
+            <div>
+                <input type="hidden" id="mail" value="admin@evaluate-c30f6.app">
+<input type="password" id="admin-password-input" onkeydown="if(event.key==='Enter') verifyAdminPassword()" placeholder="كلمة المرور" 
+                    class="w-full text-center tracking-widest bg-slate-900 border border-slate-700 text-white rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                <p id="login-error" class="hidden text-xs text-rose-400 text-center mt-2 font-semibold">كلمة المرور غير صحيحة!</p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="location.href='index.html'" class="flex-1 px-4 py-2.5 text-sm text-slate-300 bg-slate-700/60 hover:bg-slate-700 rounded-xl font-bold transition">إلغاء</button>
+                <button onclick="verifyAdminPassword()" class="flex-1 px-4 py-2.5 text-sm bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl font-extrabold shadow transition">دخول</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Full Doctor Edit Modal (Admin Mode) -->
+    <div id="edit-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
+            <div class="flex justify-between items-center border-b border-slate-700 pb-3">
+                <h3 class="text-lg font-extrabold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square text-teal-400"></i>
+                    بيانات الدكتور وآراء الطلاب
+                </h3>
+                <button onclick="closeEditModal()" class="text-slate-400 hover:text-white p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            
+            <input type="hidden" id="edit-id">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1.5">اسم الدكتور</label>
+                    <input type="text" id="edit-name" class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1.5">التخصص / القسم</label>
+                    <input type="text" id="edit-specialty" class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                </div>
+            </div>
+<div class="text-xs text-slate-400">صورة الدكتور <input type="file" id="edit-photo" accept="image/*"><img id="edit-img" class="w-24 h-24 rounded-xl object-cover mt-2" alt="" hidden></div>
+<div id="edit-reviews" class="text-sm"></div>
+<button id="del" class="text-xs text-rose-400 font-bold">حذف الدكتور</button>
+<div class="flex justify-end gap-2 pt-2 border-t border-slate-700">
+                <button onclick="closeEditModal()" class="px-4 py-2.5 text-sm text-slate-300 hover:bg-slate-700 rounded-xl font-semibold transition">إلغاء</button>
+                <button onclick="saveDoctorFullInfo()" class="px-6 py-2.5 text-sm bg-teal-600 hover:bg-teal-500 text-white rounded-xl font-bold shadow transition">حفظ التعديلات</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Change Admin Password -->
+    <div id="pwd-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4">
+            <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-key text-amber-400"></i> تغيير كلمة مرور الإدارة
+            </h3>
+            <div>
+                <label class="block text-xs font-bold text-slate-400 mb-1.5">كلمة المرور الجديدة</label>
+                <input type="password" id="new-admin-pwd" placeholder="أدخل كلمة مرور جديدة..." 
+                    class="w-full bg-slate-900 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closePasswordSettingsModal()" class="px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 rounded-xl font-semibold">إلغاء</button>
+                <button onclick="saveNewAdminPassword()" class="px-5 py-2 text-sm bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl font-extrabold shadow">تحديث</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden PDF Export Template (Official Light Print Layout) -->
+    <div id="pdf-export-container">
+        <div id="pdf-content" dir="rtl" style="font-family: 'Cairo', sans-serif; padding: 40px; color: #1e293b; background: #ffffff;">
+            <!-- Header -->
+            <div style="border-bottom: 3px solid #0f766e; padding-bottom: 20px; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <h1 style="margin: 0; color: #0f766e; font-size: 26px; font-weight: 800;">تقرير تقييم أداء دكتور</h1>
+                    <p style="margin: 5px 0 0; color: #64748b; font-size: 13px;">نسخة رسمية صادرة من إدارة التقييم والجودة</p>
+                </div>
+                <div style="text-align: left; font-size: 12px; color: #475569;">
+                    <p style="margin: 0;"><strong>التاريخ:</strong> <span id="pdf-date"></span></p>
+                    <p style="margin: 3px 0 0;"><strong>رقم الملف:</strong> <span id="pdf-doc-id"></span></p>
+                </div>
+            </div>
+
+            <!-- Doctor Info Box -->
+            <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 25px;">
+                <table style="width: 100%; border-collapse: collapse;">
+                    <tr>
+                        <td style="padding: 6px 0; width: 140px; color: #64748b; font-weight: 700; font-size: 14px;">اسم الدكتور:</td>
+                        <td id="pdf-name" style="padding: 6px 0; color: #0f172a; font-weight: 800; font-size: 18px;"></td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 6px 0; color: #64748b; font-weight: 700; font-size: 14px;">التخصص / القسم:</td>
+                        <td id="pdf-specialty" style="padding: 6px 0; color: #334155; font-weight: 600; font-size: 15px;"></td>
+                    </tr>
+                </table>
+            </div>
+
+            <!-- Rating Box -->
+            <div style="text-align: center; background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 25px; margin-bottom: 25px;">
+                <h3 style="margin: 0 0 10px; color: #92400e; font-size: 15px;">التقييم العام بالنجوم</h3>
+                <div id="pdf-stars" style="font-size: 36px; letter-spacing: 5px; margin-bottom: 8px;"></div>
+                <p style="margin: 0; font-size: 16px; font-weight: 700; color: #b45309;">
+                    <span id="pdf-score-text">0 من 5</span>
+                </p>
+            </div>
+
+            <!-- Notes Box -->
+            <div style="margin-bottom: 40px;">
+                <h3 style="color: #0f766e; font-size: 16px; margin-bottom: 10px; border-right: 4px solid #0f766e; padding-right: 10px;">الملاحظات والتقييم الكتابي النهائي:</h3>
+                <div id="pdf-comment" style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 20px; min-height: 120px; font-size: 14px; line-height: 1.8; color: #334155; white-space: pre-wrap;">
+                </div>
+            </div>
+
+            <!-- Footer / Signature -->
+            <div style="display: flex; justify-content: space-between; margin-top: 60px; padding-top: 20px; border-top: 1px dashed #cbd5e1;">
+                <div style="text-align: center; width: 200px;">
+                    <p style="font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 35px;">توقيع المُقيِّم</p>
+                    <p style="border-top: 1px solid #94a3b8; font-size: 11px; color: #64748b; padding-top: 5px;">الاسم / التوقيع</p>
+                </div>
+                <div style="text-align: center; width: 200px;">
+                    <p style="font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 35px;">اعتماد الإدارة</p>
+                    <p style="border-top: 1px solid #94a3b8; font-size: 11px; color: #64748b; padding-top: 5px;">ختم وتوقيع المدير</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-5 bg-slate-800 border border-slate-700 text-white text-sm px-5 py-3 rounded-xl shadow-2xl transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center gap-2.5">
+        <i class="fa-solid fa-circle-check text-teal-400"></i>
+        <span id="toast-msg">تم الحفظ بنجاح</span>
+    </div>
+
+    <script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const stars = n => '★'.repeat(Math.round(n)) + '<span style="color:#64748b">' + '★'.repeat(5 - Math.round(n)) + '</span>';
+let docs = [], all = [], photos = {}, cur;
+const toast = m => { $('toast-msg').textContent = m; $('toast').classList.remove('translate-y-20', 'opacity-0'); setTimeout(() => $('toast').classList.add('translate-y-20', 'opacity-0'), 2500); };
+const fail = () => toast('العملية فشلت. راجع الصلاحيات.');
+const modal = (id, on) => { $(id).classList.toggle('hidden', !on); $(id).classList.toggle('flex', on); };
+const byText = (a, b) => (b.t ? 1 : 0) - (a.t ? 1 : 0);
+const of = d => all.filter(r => r.d === d.id && !r.hidden).sort(byText);
+const groupHead = (parent, withText, n) => { const h = document.createElement('div'); h.style.cssText = 'font-weight:800;color:#22d3ee;margin:14px 0 8px;font-size:15px'; h.textContent = (withText ? '💬 تقييمات بكلام ونجوم' : '⭐ تقييمات بالنجوم بس') + ' (' + n + ')'; parent.append(h); };
+const avg = l => l.length ? l.reduce((a, r) => a + r.s, 0) / l.length : 0;
+const saveList = () => ref().set({ list: docs.map(({ id, name, spec }) => ({ id, name, spec })) }, { merge: true });
+async function verifyAdminPassword() {
+  try {
+    if (!firebase.auth().currentUser || $('admin-password-input').value) await firebase.auth().signInWithEmailAndPassword($('mail').value, $('admin-password-input').value);
+    const x = await listRef.get(); cfg = x.exists ? x.data() : {};
+    all = (await db.collection('reviews').get()).docs.map(r => ({ row: r.id, ...r.data() }));
+    (await db.collection('photos').get()).docs.forEach(r => photos[r.id] = r.data().img);
+    modal('login-modal', false); await openProject('doctors'); await home();
+  } catch (e) { $('login-error').textContent = 'الدخول فشل. راجع البيانات.'; $('login-error').classList.remove('hidden'); }
+}
+function renderAdminTable() {
+  const q = $('search-admin').value.trim(), f = $('admin-filter').value;
+  const rated = docs.filter(d => of(d).length);
+  $('view-admin').querySelector('.text-white.mt-1').textContent = docs.length;
+  $('admin-stat-rated').textContent = rated.length;
+  $('admin-stat-unrated').textContent = docs.length - rated.length;
+  $('admin-stat-avg').textContent = avg(all.filter(r => !r.hidden && docs.some(d => d.id === r.d))).toFixed(1);
+  $('admin-table-body').innerHTML = docs.map((d, i) => {
+    const l = of(d), n = i + 1;
+    if (!(d.name + d.spec + n).includes(q) || (f === 'rated' && !l.length) || (f === 'unrated' && l.length)) return '';
+    return `<tr data-id="${d.id}" class="hover:bg-slate-700/40"><td class="py-3.5 px-4 text-center font-bold text-slate-400"><span class="drag-handle touch-none select-none cursor-grab text-slate-400 px-3 py-2 text-2xl inline-block">⠿</span> ${n}</td><td class="py-3.5 px-4 font-bold text-white whitespace-nowrap">${esc(d.name)}</td><td class="py-3.5 px-4 text-slate-300 whitespace-nowrap">${esc(d.spec)}</td><td class="py-3.5 px-4 text-center whitespace-nowrap text-amber-400">${stars(avg(l))} (${avg(l).toFixed(1)})</td><td class="py-3.5 px-4 text-slate-300">${l.length}</td><td class="py-3.5 px-4 whitespace-nowrap"><button onclick="moveDoctor(${Number(d.id)},-1)"  class="bg-slate-700 text-slate-200 text-xs font-bold px-2.5 py-2 rounded-lg disabled:opacity-30">↑</button> <button onclick="moveDoctor(${Number(d.id)},1)"  class="bg-slate-700 text-slate-200 text-xs font-bold px-2.5 py-2 rounded-lg disabled:opacity-30">↓</button> <button onclick="openEditModal(${Number(d.id)})" class="bg-teal-600/20 text-teal-300 border border-teal-500/30 text-xs font-bold px-3 py-2 rounded-lg">تعديل</button> <button onclick="present(${Number(d.id)})" class="bg-amber-600 text-white text-xs font-bold px-3 py-2 rounded-lg">عرض</button> <button onclick="readAll(${Number(d.id)})" class="bg-rose-600 text-white text-xs font-bold px-3 py-2 rounded-lg">التقييمات</button></td></tr>`;
+  }).join('');
+}
+function openEditModal(id) {
+  cur = docs.find(d => d.id === id);
+  $('edit-name').value = cur ? cur.name : ''; $('edit-specialty').value = cur ? cur.spec : ''; $('edit-photo').value = '';
+  $('edit-img').hidden = !(cur && photos[id]); if (photos[id]) $('edit-img').src = photos[id];
+  $('del').textContent = 'حذف الدكتور'; $('del').hidden = !cur;
+  reviews(); modal('edit-modal', true);
+}
+function reviews() {
+  const box = $('edit-reviews'); box.textContent = '';
+  const mine = all.filter(r => cur && r.d === cur.id).sort(byText);
+  let shownGroup = null;
+  mine.forEach(r => {
+    const g2 = !!r.t;
+    if (g2 !== shownGroup) { shownGroup = g2; groupHead(box, g2, mine.filter(x => !!x.t === g2).length); }
+    const row = document.createElement('div'); row.className = 'border-t border-slate-700 py-2 flex gap-2' + (r.hidden ? ' opacity-40' : '');
+    const p = document.createElement('p'); p.className = 'flex-1 whitespace-pre-wrap break-words'; p.textContent = r.s + ' ★ ' + r.t; row.append(p);
+    if (r.y) { const g = document.createElement('span'); g.textContent = r.y === 1 ? 'فرقة أولى' : 'فرقة تانية'; g.style.cssText = 'display:inline-block;font-size:13px;color:#fff;font-weight:700;border-radius:999px;padding:4px 14px;margin:4px;align-self:flex-start;background:' + (r.y === 1 ? '#0ea5e9' : '#d946ef'); row.append(g); }
+
+    const b = (t, fn) => { const x = document.createElement('button'); x.className = 'text-xs text-amber-400'; x.textContent = t; x.onclick = fn; row.append(x); };
+    if (r.t) b('استمع', () => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(r.t); u.lang = 'ar-EG'; const v = speechSynthesis.getVoices().find(v => v.lang.startsWith('ar')); if (v) u.voice = v; speechSynthesis.speak(u); });
+    b(r.hidden ? 'إظهار' : 'إخفاء', () => db.collection('reviews').doc(r.row).update({ hidden: !r.hidden }).then(() => { r.hidden = !r.hidden; reviews(); renderAdminTable(); }).catch(fail));
+    box.append(row);
+  });
+}
+const closeEditModal = () => { speechSynthesis.cancel(); modal('edit-modal', false); };
+async function saveDoctorFullInfo() {
+  const name = $('edit-name').value.trim(), spec = $('edit-specialty').value.trim() || 'عام', file = $('edit-photo').files && $('edit-photo').files[0];
+  if (!name) return;
+  try {
+    if (!cur) docs.push(cur = { id: Date.now() });
+    Object.assign(cur, { name, spec }); await saveList();
+    if (file) {
+      const bmp = await createImageBitmap(file), side = Math.min(bmp.width, bmp.height), c = document.createElement('canvas');
+      c.width = c.height = 320; c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 320, 320);
+      const img = c.toDataURL('image/jpeg', 0.8);
+      await db.collection('photos').doc(String(cur.id)).set({ img }); photos[cur.id] = img;
+    }
+    renderAdminTable(); closeEditModal(); toast('تم الحفظ');
+  } catch (e) { fail(); }
+}
+$('add').onclick = () => openEditModal(0);
+$('del').onclick = () => {
+  if ($('del').textContent === 'حذف الدكتور') { $('del').textContent = 'اضغط تاني للتأكيد'; return; }
+  docs = docs.filter(d => d !== cur); saveList().then(() => { renderAdminTable(); closeEditModal(); }).catch(fail);
+};
+function downloadDoctorPDF(id) {
+  const d = docs.find(d => d.id === id), l = of(d), a = avg(l);
+  $('pdf-date').textContent = new Date().toLocaleDateString('ar-EG');
+  $('pdf-doc-id').textContent = 'DOC-' + String(docs.indexOf(d) + 1).padStart(3, '0');
+  $('pdf-name').textContent = d.name; $('pdf-specialty').textContent = d.spec;
+  $('pdf-stars').innerHTML = '<span style="color:#f59e0b">' + stars(a) + '</span>';
+  $('pdf-score-text').textContent = a.toFixed(1) + ' من 5 — عدد المقيّمين: ' + l.length;
+  $('pdf-comment').innerHTML = l.filter(r => r.t).map(r => `<div style="page-break-inside:avoid;margin-bottom:10px">${r.s} ★ ${esc(r.t)}</div>`).join('') || 'لا توجد ملاحظات كتابية.';
+  html2pdf().set({ margin: 0, filename: 'تقييم_' + d.name + '.pdf', html2canvas: { scale: 2 }, jsPDF: { format: 'a4' }, pagebreak: { mode: ['css'] } }).from($('pdf-content')).save();
+}
+const openPasswordSettingsModal = () => modal('pwd-modal', true);
+const closePasswordSettingsModal = () => modal('pwd-modal', false);
+const saveNewAdminPassword = () => firebase.auth().currentUser.updatePassword($('new-admin-pwd').value).then(() => { closePasswordSettingsModal(); toast('تم تغيير كلمة المرور'); }).catch(() => toast('فشل. استخدم 6 حروف على الأقل وسجل دخول من جديد.'));
+function present(id) {
+  const d = docs.find(x => x.id === id), l = of(d), list = l.filter(r => r.t);
+  let i = 0;
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:100;background:#05010f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;padding:3vh 5vw;text-align:center;overflow:auto';
+  const add = (tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css; e.textContent = text || ''; box.append(e); return e; };
+  const close = () => { speechSynthesis.cancel(); document.removeEventListener('keydown', key); box.remove(); if (document.fullscreenElement) document.exitFullscreen(); };
+  const move = n => { speechSynthesis.cancel(); i = Math.max(0, Math.min(list.length - 1, i + n)); draw(); };
+  const key = e => { if (e.key === 'ArrowLeft') move(1); else if (e.key === 'ArrowRight') move(-1); else if (e.key === 'Escape') close(); };
+  function draw() {
+    box.textContent = '';
+    if (photos[d.id]) add('img', 'width:18vh;height:18vh;border-radius:24px;object-fit:cover;border:4px solid #22d3ee').src = photos[d.id];
+    add('div', 'font-size:clamp(24px,4vw,52px);font-weight:800;color:#fff', d.name);
+    add('div', 'font-size:clamp(16px,2vw,26px);color:#fbbf24', '★ ' + avg(l).toFixed(1) + ' من 5 — ' + l.length + ' تقييم');
+    const r = list[i];
+    if (r) add('div', 'font-size:clamp(28px,4vw,48px);color:#fbbf24;direction:ltr', '★'.repeat(r.s) + '☆'.repeat(5 - r.s));
+    if (r) if (r.y) { const g = document.createElement('span'); g.textContent = r.y === 1 ? 'فرقة أولى' : 'فرقة تانية'; g.style.cssText = 'display:inline-block;font-size:13px;color:#fff;font-weight:700;border-radius:999px;padding:4px 14px;margin:4px;align-self:flex-start;background:' + (r.y === 1 ? '#0ea5e9' : '#d946ef'); box.append(g); }
+    add('div', 'font-size:clamp(22px,3.2vw,44px);line-height:1.7;color:#f8fafc;max-width:1100px;white-space:pre-wrap;overflow-wrap:anywhere', r ? r.t : 'لا توجد آراء مكتوبة.');
+    if (r) add('div', 'color:#94a3b8', 'رأي ' + (i + 1) + ' من ' + list.length);
+    const bar = add('div', 'display:flex;flex-wrap:wrap;gap:10px;justify-content:center');
+    const btn = (t, fn) => { const b = document.createElement('button'); b.className = 'bg-teal-600 font-bold py-2'; b.textContent = t; b.onclick = fn; bar.append(b); };
+    btn('السابق', () => move(-1));
+    if (r) btn('استمع', () => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(r.t); u.lang = 'ar-EG'; const v = speechSynthesis.getVoices().find(v => v.lang.startsWith('ar')); if (v) u.voice = v; speechSynthesis.speak(u); });
+    btn('التالي', () => move(1));
+    btn('إغلاق', close);
+  }
+  document.body.append(box);
+  document.addEventListener('keydown', key);
+  if (box.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  draw();
+}
+$('share').onclick = async () => {
+  if (!docs.length) { toast('ضيف دكتور الأول'); return; }
+  try { await ref().set({ published: true }, { merge: true }); } catch (e) { fail(); return; }
+  const url = new URL(pid === 'doctors' ? './' : './?p=' + pid, location.href).href;
+  shareBox(url); toast('تم حفظ المشروع');
+};
+$('stop').onclick = () => ref().set({ published: false }, { merge: true }).then(() => toast('التقييم اتقفل'), fail);
+async function moveDoctor(id, dir) {
+  const before = [...docs];
+  const i = docs.findIndex(d => d.id === id);
+  if (i < 0 || docs.length < 2) return;
+  const j = (i + dir + docs.length) % docs.length;
+  const [item] = docs.splice(i, 1);
+  docs.splice(j, 0, item);
+  try { await saveList(); renderAdminTable(); toast('تم تغيير الترتيب'); }
+  catch (e) { docs = before; renderAdminTable(); fail(); }
+}
+let drag = null, dragX = 0, dragY = 0, dragTimer = null;
+function moveRowUnder(x, y) {
+  if (!drag) return;
+  const el = document.elementFromPoint(x, y);
+  const tr = el && el.closest && el.closest('#admin-table-body tr');
+  if (!tr || tr === drag.tr || !tr.dataset.id) return;
+  const r = tr.getBoundingClientRect();
+  drag.after = y > r.top + r.height / 2;
+  drag.target = Number(tr.dataset.id);
+  tr.parentNode.insertBefore(drag.tr, drag.after ? tr.nextSibling : tr);
+}
+function autoScroll() {
+  if (!drag) return;
+  if (dragY > innerHeight - 110) window.scrollBy(0, 14);
+  else if (dragY < 150) window.scrollBy(0, -14);
+  moveRowUnder(dragX, dragY);
+}
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest && e.target.closest('.drag-handle');
+  if (!h) return;
+  e.preventDefault();
+  const tr = h.closest('tr');
+  drag = { id: Number(tr.dataset.id), tr, target: undefined, after: false };
+  dragX = e.clientX; dragY = e.clientY;
+  tr.classList.add('opacity-50');
+  try { h.setPointerCapture(e.pointerId); } catch (err) {}
+  dragTimer = setInterval(autoScroll, 40);
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  dragX = e.clientX; dragY = e.clientY;
+  moveRowUnder(dragX, dragY);
+});
+document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.drag-handle')) e.preventDefault(); });
+async function finishDrag(cancelled) {
+  if (!drag) return;
+  const d = drag; drag = null;
+  clearInterval(dragTimer);
+  d.tr.classList.remove('opacity-50');
+  if (cancelled || d.target === undefined) { renderAdminTable(); return; }
+  const before = [...docs];
+  const from = docs.findIndex(x => x.id === d.id);
+  const [item] = docs.splice(from, 1);
+  let to = docs.findIndex(x => x.id === d.target);
+  if (d.after) to += 1;
+  docs.splice(to, 0, item);
+  try { await saveList(); renderAdminTable(); toast('تم تغيير الترتيب'); }
+  catch (e) { docs = before; renderAdminTable(); fail(); }
+}
+document.addEventListener('pointerup', () => finishDrag(false));
+document.addEventListener('pointercancel', () => finishDrag(true));
+$('reset').onclick = async () => {
+  const b = $('reset');
+  if (b.textContent === 'إعادة التقييم') { b.textContent = 'اضغط تاني للتأكيد'; setTimeout(() => b.textContent = 'إعادة التقييم', 4000); return; }
+  b.disabled = true;
+  try {
+    const ids = new Set(docs.map(d => d.id));
+    const snap = await db.collection('reviews').get();
+    const todo = snap.docs.filter(r => ids.has(r.data().d) || r.data().p === pid);
+    for (let i = 0; i < todo.length; i += 400) {
+      const batch = db.batch();
+      todo.slice(i, i + 400).forEach(r => batch.delete(r.ref));
+      await batch.commit();
+    }
+    const round = Date.now();
+    await ref().set({ round }, { merge: true });
+    const gone = new Set(todo.map(t => t.id));
+    all = all.filter(r => !gone.has(r.row));
+    renderAdminTable(); toast('تمت إعادة التقييم وحُذفت كل التقييمات');
+  } catch (e) { fail(); }
+  b.disabled = false; b.textContent = 'إعادة التقييم';
+};
+firebase.auth().onAuthStateChanged(u => { if (u) verifyAdminPassword(); });
+function maleSpeak(text) {
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-SA';
+  const ar = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('ar'));
+  const male = ar.find(v => /hamed|shakir|naayf|maged|majed|tarik|bassel|(^|[^e])male/i.test(v.name));
+  if (male || ar[0]) { u.voice = male || ar[0]; u.lang = u.voice.lang; }
+  u.pitch = male ? 1 : 0.6; speechSynthesis.speak(u);
+}
+function readAll(id) {
+  const d = docs.find(x => x.id === id);
+  const make = (parent, tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css; e.textContent = text || ''; parent.append(e); return e; };
+  const box = make(document.body, 'div', 'position:fixed;inset:0;z-index:100;background:#05010f;overflow:auto');
+  function draw() {
+    const top = box.scrollTop, l = of(d); box.textContent = '';
+    const head = make(box, 'div', 'position:sticky;top:0;background:#0b0620;border-bottom:2px solid #22d3ee;padding:10px;text-align:center;z-index:1');
+    const back = make(head, 'button', 'position:absolute;right:10px;top:10px;padding:6px 16px', 'رجوع'); back.className = 'bg-teal-600 font-bold'; back.onclick = () => { speechSynthesis.cancel(); box.remove(); };
+    if (photos[d.id]) make(head, 'img', 'width:90px;height:90px;border-radius:18px;object-fit:cover;margin:auto;border:3px solid #22d3ee').src = photos[d.id];
+    make(head, 'div', 'font-size:22px;font-weight:800;color:#fff', d.name);
+    make(head, 'div', 'color:#fbbf24;font-size:18px', '★ ' + avg(l).toFixed(1) + ' من 5 — ' + l.length + ' تقييم');
+    const wrap = make(box, 'div', 'max-width:800px;margin:auto;padding:14px');
+    let shownGroup = null;
+    l.forEach(r => {
+      const g2 = !!r.t;
+      if (g2 !== shownGroup) { shownGroup = g2; groupHead(wrap, g2, l.filter(x => !!x.t === g2).length); }
+      const card = make(wrap, 'div', 'border:1px solid #22d3ee;border-radius:16px;padding:14px;margin-bottom:12px;background:#111827');
+      make(card, 'div', 'color:#fbbf24;font-size:22px;direction:ltr;text-align:right', '★'.repeat(r.s) + '☆'.repeat(5 - r.s));
+      if (r.y) { const g = document.createElement('span'); g.textContent = r.y === 1 ? 'فرقة أولى' : 'فرقة تانية'; g.style.cssText = 'display:inline-block;font-size:13px;color:#fff;font-weight:700;border-radius:999px;padding:4px 14px;margin:4px;align-self:flex-start;background:' + (r.y === 1 ? '#0ea5e9' : '#d946ef'); card.append(g); }
+      make(card, 'p', 'font-size:20px;line-height:1.8;color:#f8fafc;white-space:pre-wrap;overflow-wrap:anywhere', r.t || 'بدون رأي مكتوب');
+      const bar = make(card, 'div', 'display:flex;gap:8px;flex-wrap:wrap');
+      const btn = (t, cls, fn) => { const b = make(bar, 'button', 'padding:6px 14px', t); b.className = cls; b.onclick = () => fn(b); };
+      if (r.t) btn('🔊 استمع', 'bg-teal-600', () => maleSpeak(r.t));
+      btn('إخفاء', 'bg-slate-700', () => db.collection('reviews').doc(r.row).update({ hidden: true }).then(() => { r.hidden = true; draw(); renderAdminTable(); }).catch(fail));
+      btn('حذف', 'bg-rose-600', b => {
+        if (b.textContent === 'حذف') { b.textContent = 'اضغط تاني للحذف النهائي'; return; }
+        db.collection('reviews').doc(r.row).delete().then(() => { all = all.filter(x => x !== r); draw(); renderAdminTable(); }).catch(fail);
+      });
+    });
+    if (!l.length) make(wrap, 'p', 'text-align:center;color:#94a3b8', 'لسه مفيش تقييمات.');
+    box.scrollTop = top;
+  }
+  draw();
+}
+function shareBox(url) {
+  let b = document.getElementById('share-box');
+  if (!b) { b = document.createElement('div'); b.id = 'share-box'; b.className = 'w-full bg-slate-800 border border-cyan-400 rounded-2xl p-3 space-y-2 text-center'; $('share-url').after(b); }
+  const e = encodeURIComponent(url), cls = 'inline-block m-1 px-5 py-2 rounded-full font-bold text-white text-sm';
+  b.innerHTML = `<div class="text-xs text-teal-300 break-all">${esc(url)}</div><a class="${cls}" style="background:#229ED9" target="_blank" href="https://t.me/share/url?url=${e}">إرسال على تيليجرام</a><a class="${cls}" style="background:#25D366" target="_blank" href="https://wa.me/?text=${e}">إرسال على واتساب</a>`;
+}
+let cfg = {}, pid = 'doctors';
+const ref = () => db.doc('config/' + pid);
+async function openProject(id) {
+  pid = id;
+  const x = await ref().get(); cfg = x.exists ? x.data() : {}; docs = cfg.list || [];
+  $('share-url').textContent = ''; const s = document.getElementById('share-box'); if (s) s.remove();
+  $('projects').textContent = '📁 المشاريع — ' + (cfg.name || 'المشروع الأول');
+  renderAdminTable();
+}
+async function home() {
+  const first = await listRef.get(), folder = (first.exists && first.data().folder) || [];
+  if (folder.length) {
+    for (let i = 0; i < folder.length; i++) await db.doc('config/old' + i + '-' + Date.now()).set({ name: folder[i].name, list: folder[i].list, published: false });
+    await listRef.set({ folder: [] }, { merge: true });
+  }
+  const projects = (await db.collection('config').get()).docs;
+  const old = document.getElementById('home'); if (old) old.remove();
+  const make = (p, tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text || ''; p.append(e); return e; };
+  const box = make(document.body, 'div', 'fixed inset-0 overflow-auto p-4'); box.id = 'home'; box.style.cssText = 'z-index:90;background:#05010f';
+  const w = make(box, 'div', 'max-w-md mx-auto space-y-3');
+  make(w, 'h2', 'text-2xl font-extrabold text-white text-center', 'مشاريعي');
+  const name = make(w, 'input', 'w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-3'); name.placeholder = 'اسم المشروع الجديد';
+  const add = make(w, 'button', 'w-full bg-teal-600 text-white font-bold py-3', '+ إنشاء مشروع');
+  add.onclick = async () => {
+    if (!name.value.trim()) { name.focus(); return; }
+    add.disabled = true;
+    try {
+      const id = 'p' + Date.now();
+      await db.doc('config/' + id).set({ name: name.value.trim(), list: [], published: false });
+      await openProject(id); box.remove();
+    } catch (e) { add.disabled = false; fail(); }
+  };
+  make(w, 'h3', 'text-slate-400 font-bold pt-3', '📁 المشاريع');
+  projects.forEach(p => { make(w, 'button', 'w-full bg-slate-800 border border-slate-700 text-white font-bold py-3', '📄 ' + (p.data().name || 'المشروع الأول')).onclick = () => openProject(p.id).then(() => box.remove(), fail); });
+}
+$('projects').onclick = () => home().catch(fail);
+speechSynthesis.getVoices();
+</script>
+</body></html>

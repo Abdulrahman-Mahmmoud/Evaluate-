@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تقييم الدكاترة</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Cairo -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- html2pdf.js for generating Arabic PDFs cleanly -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0; /* Slate 200 */
+        }
+        .star-btn {
+            transition: transform 0.15s ease, color 0.15s ease, filter 0.15s ease;
+        }
+        .star-btn:hover {
+            transform: scale(1.22);
+            filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.5));
+        }
+        /* Dark scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        /* PDF Template hidden off-screen (kept crisp white for official printing) */
+        #pdf-export-container {
+            position: fixed;
+            left: -9999px;
+            top: 0;
+            width: 794px; /* A4 width in px at 96dpi */
+            background: white;
+            z-index: -10;
+        }
+    </style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<style>
+body{background:radial-gradient(circle at 10% 10%,rgba(0,255,255,.28),transparent 40%),radial-gradient(circle at 90% 30%,rgba(255,0,200,.25),transparent 40%),radial-gradient(circle at 40% 95%,rgba(124,58,237,.35),transparent 45%),#05010f !important;background-attachment:fixed !important}
+#view,#view-rate>div,main>.bg-slate-800\/80{border-color:#22d3ee !important;box-shadow:0 0 8px #22d3ee,0 0 28px rgba(217,70,239,.45) !important}
+</style>
+<style>
+button{border-radius:999px !important;transition:transform .12s,filter .12s,box-shadow .12s}
+button:hover{filter:brightness(1.15)}
+button:active{transform:scale(.94)}
+button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+button[class*="bg-"]{background-image:linear-gradient(135deg,#06b6d4,#8b5cf6,#d946ef) !important;color:#fff !important;border:0 !important;box-shadow:0 4px 14px rgba(139,92,246,.55);padding-inline:18px;min-height:42px}
+button.bg-slate-700,button[class*="bg-slate"]{background-image:none !important;border:1px solid #22d3ee !important;box-shadow:0 0 8px rgba(34,211,238,.45)}
+button[class*="bg-rose"]{background-image:linear-gradient(135deg,#f43f5e,#d946ef) !important}
+</style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-teal-500/30 selection:text-teal-200">
+
+
+    <main class="max-w-md mx-auto px-4 py-6 flex-1 w-full space-y-6">
+<div class="bg-slate-800/80 border border-slate-700/80 p-4 rounded-2xl shadow-lg flex justify-around text-center">
+<div><span class="block text-xs text-slate-400 font-semibold">إجمالي الدكاترة</span><span id="st-total" class="text-2xl font-extrabold text-white">0</span></div>
+<div><span class="block text-xs text-slate-400 font-semibold">تم تقييمهم</span><span id="st-rated" class="text-2xl font-extrabold text-teal-400">0</span></div></div>
+<div id="view" class="bg-slate-800 border border-slate-700/80 rounded-2xl p-5 shadow-lg space-y-3 text-center">جاري التحميل...</div>
+</main>
+<script>
+const el = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
+const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let list = [], at = 0, photos = {}, round = 0, sending = false;
+const ans = get('draft') || {};
+function count() { document.getElementById('st-total').textContent = list.length; document.getElementById('st-rated').textContent = list.filter(d => ans[d.id] && ans[d.id].s).length; }
+let year = 0;
+function pickYear() {
+  view.textContent = '';
+  view.append(el('h3', 'text-lg font-bold text-white', 'اختار فرقتك'));
+  [1, 2].forEach(y => {
+    const b = el('button', 'w-full bg-teal-600 text-white font-bold rounded-lg py-3', y === 1 ? 'الفرقة الأولى' : 'الفرقة الثانية');
+    b.onclick = () => { year = y; show(); };
+    view.append(b);
+  });
+}
+function show() {
+  const d = list[at], a = ans[d.id] || (ans[d.id] = { s: 0, t: '' });
+  view.textContent = ''; count();
+  const chip = el('button', 'text-xs border border-cyan-400 text-cyan-300 px-3 py-1', (year === 1 ? 'الفرقة الأولى' : 'الفرقة الثانية') + ' ✎');
+  chip.onclick = pickYear; view.append(chip);
+  
+  view.append(el('p', 'text-sm text-teal-400', 'دكتور ' + (at + 1) + ' من ' + list.length));
+  const frame = el('div', 'w-40 h-40 mx-auto rounded-2xl overflow-hidden border-4 border-teal-600 bg-slate-900 flex items-center justify-center text-6xl', '👤');
+  if (photos[d.id]) { const im = el('img', 'w-full h-full object-cover'); im.src = photos[d.id]; im.alt = d.name; frame.textContent = ''; frame.append(im); }
+  const row = el('div', 'flex justify-center'); row.dir = 'ltr';
+  for (let i = 1; i <= 5; i++) {
+    const b = el('button', 'text-4xl px-1 text-amber-400', i <= a.s ? '★' : '☆');
+    b.setAttribute('aria-label', i + ' من 5');
+    b.onclick = () => { a.s = i; put('draft', ans); show(); };
+    row.append(b);
+  }
+  const t = el('textarea', 'w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-sm');
+  t.rows = 3; t.maxLength = 500; t.placeholder = 'اكتب رأيك'; t.value = a.t;
+  t.oninput = () => { a.t = t.value; put('draft', ans); };
+  const msg = el('p', 'text-sm text-rose-400');
+  const nav = el('div', 'flex gap-2');
+  const btn = (txt, cls, fn) => { const b = el('button', 'flex-1 rounded-lg py-2 font-bold ' + cls, txt); b.onclick = fn; nav.append(b); return b; };
+  const last = at === list.length - 1;
+  const go = () => { if (last) submit(msg, nav); else { at++; show(); } };
+  if (at) btn('السابق', 'bg-slate-700', () => { at--; show(); });
+  btn(last ? 'تسليم' : 'التالي', 'bg-teal-600 text-white', () => { if (!a.s) msg.textContent = 'اختار عدد النجوم الأول.'; else go(); });
+  view.append(frame, el('h3', 'text-lg font-bold text-white', d.name), el('p', 'text-xs text-slate-400', d.spec), row, t, msg, nav);
+}
+function submit(msg, nav) {
+  if (sending) return;
+  const rated = list.filter(d => ans[d.id] && ans[d.id].s);
+  if (!rated.length) { msg.textContent = 'قيّم دكتور واحد على الأقل.'; return; }
+  const prev = get('sub_' + pid);
+  const base = prev && prev.round === round ? prev : { round, ids: [], sent: {} };
+  sending = true;
+  const batch = db.batch();
+  rated.forEach(d => batch.set(db.collection('reviews').doc(), { d: d.id, s: ans[d.id].s, y: year, p: pid, t: ans[d.id].t.slice(0, 500), hidden: false }));
+  [...nav.children].forEach(b => b.disabled = true); msg.textContent = 'جاري التسليم...';
+  batch.commit().then(() => {
+    const sent = Object.fromEntries(rated.map(d => [d.id, { s: ans[d.id].s, t: ans[d.id].t }]));
+    put('sub_' + pid, { round, ids: [...base.ids, ...list.map(d => d.id)], sent: { ...base.sent, ...sent } });
+    put('draft', {});
+    end();
+  }).catch(() => { sending = false; [...nav.children].forEach(b => b.disabled = false); msg.textContent = 'التسليم فشل. جرّب تاني.'; });
+}
+function end() {
+  const sub = get('sub_' + pid) || { ids: [], sent: {} };
+  document.getElementById('st-total').textContent = every.length;
+  document.getElementById('st-rated').textContent = every.filter(d => sub.sent[d.id]).length;
+  let k = 0;
+  function view1() {
+    view.textContent = '';
+    const d = every[k], a = sub.sent[d.id];
+    view.append(el('p', 'text-amber-300 font-bold text-center', 'إنت مسلّم التقييم قبل كده'));
+    view.append(el('p', 'text-sm text-slate-400', 'دكتور ' + (k + 1) + ' من ' + every.length));
+    if (photos[d.id]) { const im = el('img', 'w-40 h-40 rounded-2xl object-cover mx-auto border-4 border-teal-600'); im.src = photos[d.id]; im.alt = d.name; view.append(im); }
+    view.append(el('h3', 'text-lg font-bold text-white', d.name));
+    if (a) {
+      const s = el('div', 'text-4xl text-amber-400', '★'.repeat(a.s) + '☆'.repeat(5 - a.s)); s.dir = 'ltr';
+      view.append(s);
+      if (a.t) view.append(el('p', 'bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-sm whitespace-pre-wrap break-words', a.t));
+    } else {
+      view.append(el('p', 'text-slate-400 text-sm', 'ما قيّمتش الدكتور ده'));
+    }
+    const nav = el('div', 'flex gap-2');
+    const btn = (txt, cls, fn) => { const b = el('button', 'flex-1 rounded-lg py-2 font-bold ' + cls, txt); b.onclick = fn; nav.append(b); };
+    if (k) btn('السابق', 'bg-slate-700', () => { k--; view1(); });
+    if (k < every.length - 1) btn('التالي', 'bg-teal-600 text-white', () => { k++; view1(); });
+    view.append(nav);
+  }
+  view1();
+}
+let every = [];
+const pid = new URLSearchParams(location.search).get('p') || 'doctors';
+Promise.all([db.doc('config/' + pid).get(), db.collection('photos').get()]).then(([x, p]) => {
+  const data = x.exists ? x.data() : {};
+  every = data.list || [];
+  round = data.round || 0;
+  p.docs.forEach(r => photos[r.id] = r.data().img);
+  const sub = get('sub_' + pid);
+  const handled = sub && sub.round === round ? sub.ids : [];
+  if (every.length && every.every(d => handled.includes(d.id))) { end(); return; }
+  list = every.filter(d => !handled.includes(d.id));
+  if (!data.published) { view.textContent = 'التقييم مش متاح دلوقتي.'; return; }
+  if (list.length) pickYear(); else view.textContent = 'التقييم مش متاح دلوقتي.';
+}).catch(() => view.textContent = 'التحميل فشل. حدّث الصفحة.');
+</script>
+</body></html>
